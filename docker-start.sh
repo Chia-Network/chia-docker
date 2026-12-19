@@ -71,6 +71,8 @@ wait_for_daemon_port() {
   return 1
 }
 
+trap "echo Shutting down ...; chia stop all -d; exit 0" SIGINT SIGTERM
+
 # shellcheck disable=SC2154
 if [[ ${daemon_port_wait:-120} != "0" ]]; then
   daemon_port="$(yq '.daemon_port // 55400' "$CHIA_ROOT/config/config.yaml" 2>/dev/null || echo 55400)"
@@ -80,16 +82,15 @@ fi
 # shellcheck disable=SC2154,SC2086
 chia ${chia_args} start ${service}
 
-trap "echo Shutting down ...; chia stop all -d; exit 0" SIGINT SIGTERM
-
 # shellcheck disable=SC2154
 if [[ ${log_to_file} == 'true' ]]; then
+  follow="$CHIA_ROOT/log/debug.log"
   # Ensures the log file actually exists, so we can tail successfully
-  touch "$CHIA_ROOT/log/debug.log"
-  tail -F "$CHIA_ROOT/log/debug.log" &
+  touch "${follow}"
+else
+  follow=/dev/null
 fi
 
-# Run tail in the background and wait: bash defers a trap while a foreground
-# command runs, so a foreground `tail -F /dev/null` never lets the trap fire.
-tail -F /dev/null &
+# Background + wait: bash defers traps while a foreground command runs.
+tail -F "${follow}" &
 wait $!
